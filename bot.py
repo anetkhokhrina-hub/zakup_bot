@@ -1,18 +1,19 @@
 import asyncio
-import aiohttp
+import os
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message
 from aiogram.filters import CommandStart
+import aiohttp
 
-# === ВСТАВЬ СЮДА СВОИ ДАННЫЕ ===
-BOT_TOKEN = "8134640881:AAHIe8vpjuydy7oZ4QbWZP6qGZBq3ub4-Q4"
-GIGACHAT_AUTH_KEY = "MDE5ZjE5YjktZjgyYS03ZTI3LWE4OTMtNWNhZWY5MWFiNjdiOmMxYmJjMGNlLWZhOWYtNDVlOS1iZDA3LWYxYzVhZDUwZTQzYQ=="
-# =================================
+# === Берем токены из переменных окружения ===
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+GIGACHAT_AUTH_KEY = os.getenv("GIGACHAT_AUTH_KEY")
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-SYSTEM_PROMPT = """Ты — профессиональный помощник закупщика ВЭД. 
+SYSTEM_PROMPT = """Ты — профессиональный помощник закупщика ВЭД.
 Пользователь называет товар. Ты должен:
 1. Предложить 2-3 наиболее вероятных кода ТН ВЭД (10 знаков) с расшифровкой.
 2. Для каждого кода указать: ввозную пошлину (%), НДС (%), необходимость сертификации.
@@ -21,32 +22,25 @@ SYSTEM_PROMPT = """Ты — профессиональный помощник з
 Отвечай структурированно, на русском языке, кратко и по делу."""
 
 async def get_gigachat_token():
-    """Получаем токен GigaChat для одного запроса"""
     url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     headers = {
         "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json",
-        "RqUID": "12345678-1234-1234-1234-123456789012",
-        "Authorization": f"Basic {GIGACHAT_AUTH_KEY}"
+        "Accept": "application/json"
     }
-    data = {"scope": "GIGACHAT_API_PERS"}
+    data = f"scope=GIGACHAT_API_PERS&client_id={GIGACHAT_AUTH_KEY}"
     
     async with aiohttp.ClientSession() as session:
         async with session.post(url, headers=headers, data=data, ssl=False) as resp:
             result = await resp.json()
-            return result.get("access_token")
+            return result["access_token"]
 
 async def ask_gigachat(user_text: str) -> str:
-    """Отправляем запрос в GigaChat и получаем ответ"""
     token = await get_gigachat_token()
-    if not token:
-        return "❌ Не удалось подключиться к GigaChat. Проверь AUTH_KEY."
     
     url = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
     headers = {
         "Content-Type": "application/json",
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/json"
+        "Authorization": f"Bearer {token}"
     }
     payload = {
         "model": "GigaChat",
@@ -54,38 +48,54 @@ async def ask_gigachat(user_text: str) -> str:
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_text}
         ],
-        "temperature": 0.3
+        "temperature": 0.3,
+        "max_tokens": 1000
     }
     
     async with aiohttp.ClientSession() as session:
         async with session.post(url, headers=headers, json=payload, ssl=False) as resp:
             result = await resp.json()
-            try:
-                return result["choices"][0]["message"]["content"]
-            except (KeyError, IndexError):
-                return f"⚠️ Ошибка: {result}"
+            return result["choices"][0]["message"]["content"]
 
 @dp.message(CommandStart())
-async def start(message: Message):
+async def start_handler(message: Message):
     await message.answer(
-        "👋 Привет! Я твой помощник-закупщик.\n\n"
-        "Напиши мне название товара — и я подскажу:\n"
-        "• Код ТН ВЭД\n"
-        "• Пошлины и НДС\n"
-        "• Страны-производители\n\n"
-        "Например: *промышленный насос* или *женские кроссовки кожаные*",
-        parse_mode="Markdown"
+        "👋 Привет! Я помощник закупщика ВЭД.\n\n"
+        "Напиши название товара, и я помогу:\n"
+        "• Найти код ТН ВЭД\n"
+        "• Узнать пошлины и НДС\n"
+        "• Получить информацию о сертификации"
     )
 
-@dp.message(F.text)
-async def handle_text(message: Message):
-    await message.answer("🔍 Анализирую товар... подожди 10-15 секунд...")
-    answer = await ask_gigachat(message.text)
-    await message.answer(answer)
+@dp.message()
+async def handle_message(message: Message):
+    await message.answer("⏳ Думаю...")
+    
+    try:
+        response = await ask_gigachat(message.text)
+        await message.answer(response)
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {str(e)}")
 
-async def main():
-    print("✅ Бот запущен! Открой Telegram и напиши ему /start")
+# === Простой веб-сервер для Render ===
+async def health_check(request):
+    return web.Response(text="Bot is running")
+
+async def on_startup(app):
+    await bot.delete_webhook()
     await dp.start_polling(bot)
 
+async def on_shutdown(app):
+    await dp.stop_polling()
+    await bot.session.close()
+
+def create_web_app():
+    app = web.Application()
+    app.router.add_get('/', health_check)
+    app.on_startup.append(on_startup)
+    app.on_shutdown.append(on_shutdown)
+    return app
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    app = create_web_app()
+    web.run_app(app, host="0.0.0.0", port=8080)
