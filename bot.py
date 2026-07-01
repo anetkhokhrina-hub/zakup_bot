@@ -23,7 +23,8 @@ if not GIGACHAT_AUTH_KEY:
     raise ValueError("GIGACHAT_AUTH_KEY not set!")
 
 print("DEBUG: Tokens validated successfully")
-
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
 SYSTEM_PROMPT = """Ты — профессиональный помощник закупщика ВЭД.
 Пользователь называет товар. Ты должен:
 1. Предложить 2-3 наиболее вероятных кода ТН ВЭД (10 знаков) с расшифровкой.
