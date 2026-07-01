@@ -10,6 +10,12 @@ import aiohttp
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 GIGACHAT_AUTH_KEY = os.getenv("GIGACHAT_AUTH_KEY")
 
+# Проверяем наличие токенов
+if not BOT_TOKEN:
+    raise ValueError("BOT_TOKEN not set! Please set BOT_TOKEN environment variable.")
+if not GIGACHAT_AUTH_KEY:
+    raise ValueError("GIGACHAT_AUTH_KEY not set! Please set GIGACHAT_AUTH_KEY environment variable.")
+
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
