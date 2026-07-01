@@ -7,17 +7,22 @@ from aiogram.filters import CommandStart
 import aiohttp
 
 # === Берем токены из переменных окружения ===
+print("DEBUG: Starting bot initialization...")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 GIGACHAT_AUTH_KEY = os.getenv("GIGACHAT_AUTH_KEY")
 
+print(f"DEBUG: BOT_TOKEN = {BOT_TOKEN[:20] if BOT_TOKEN else 'None'}...")
+print(f"DEBUG: GIGACHAT_AUTH_KEY = {GIGACHAT_AUTH_KEY[:20] if GIGACHAT_AUTH_KEY else 'None'}...")
+
 # Проверяем наличие токенов
 if not BOT_TOKEN:
-    raise ValueError("BOT_TOKEN not set! Please set BOT_TOKEN environment variable.")
+    print("ERROR: BOT_TOKEN is None!")
+    raise ValueError("BOT_TOKEN not set!")
 if not GIGACHAT_AUTH_KEY:
-    raise ValueError("GIGACHAT_AUTH_KEY not set! Please set GIGACHAT_AUTH_KEY environment variable.")
+    print("ERROR: GIGACHAT_AUTH_KEY is None!")
+    raise ValueError("GIGACHAT_AUTH_KEY not set!")
 
-bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher()
+print("DEBUG: Tokens validated successfully")
 
 SYSTEM_PROMPT = """Ты — профессиональный помощник закупщика ВЭД.
 Пользователь называет товар. Ты должен:
